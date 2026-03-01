@@ -1,0 +1,12 @@
+# Project repositories (cloned separately, versioned independently)
+python-loader/
+emm-cube-db/
+PhotoCube-Server/
+MetaDataCube-Client_2024/
+DataloaderPerfClient/
+
+# Environment (contains credentials)
+.env
+
+# Benchmark output
+results/

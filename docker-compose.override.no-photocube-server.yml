@@ -1,0 +1,7 @@
+# Override: exclude photocube-server from the stack
+# Usage: docker compose -f docker-compose.yml -f docker-compose.override.no-photocube-server.yml up --build
+services:
+  photocube-server:
+    profiles: ["disabled"]
+  angular-frontend:
+    depends_on: !reset {}

@@ -1,0 +1,289 @@
+# Shared environment anchors
+x-rabbitmq-env: &rabbitmq-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+  RABBITMQ_PASS: ${RABBITMQ_PASS:-guest}
+  RABBITMQ_EXCHANGE_NAME: topic_logs
+
+x-media-env: &media-env
+  <<: *rabbitmq-env
+  MEDIA_DOWNLOADER_HOST: media-downloader
+  MEDIA_DOWNLOADER_PORT: "50052"
+
+services:
+  # ================================================================
+  #  Core Infrastructure
+  # ================================================================
+
+  postgres:
+    image: postgres:15-alpine
+    shm_size: 1gb
+    environment:
+      POSTGRES_DB: ${DB_NAME:-emm-cube}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-root}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./emm-cube-db/sql.init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-emm-cube}"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.8.9-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+      RABBITMQ_NODE_PORT: 5672
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  # ================================================================
+  #  Application Services
+  # ================================================================
+
+  go-server:
+    build:
+      context: ./python-loader/go-server
+      dockerfile: Dockerfile
+    ports:
+      - "${GO_SERVER_GRPC_PORT:-50051}:50051"
+      - "${GO_SERVER_HTTP_PORT:-8080}:8080"
+    environment:
+      <<: *rabbitmq-env
+      DB_NAME: ${DB_NAME:-emm-cube}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      SV_HOST: 0.0.0.0
+      SV_PORT: "50051"
+      HTTP_PORT: "8080"
+      BATCH_SIZE: ${GO_SERVER_BATCH_SIZE:-5000}
+      SQL_TRACE: "1"
+      SQL_TRACE_STDOUT: "0"
+      SQL_TRACE_PATH: /app/out/sql-logs
+      UNGROUPED_QUERY_DISABLE_HASH_JOIN: "1"
+      UNGROUPED_QUERY_USE_LATERAL_MEDIA_JOIN: "1"
+      UNGROUPED_QUERY_FORCE_JOIN_ORDERS: "0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "grpc-health-probe", "-addr=:50051"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  photocube-server:
+    build:
+      context: ./PhotoCube-Server
+      dockerfile: Dockerfile
+    ports:
+      - "${PHOTOCUBE_PORT:-5002}:5002"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Server=postgres;Port=5432;Database=${DB_NAME:-emm-cube};User Id=${DB_USER:-postgres};Password=${DB_PASSWORD:-root};"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  angular-frontend:
+    build:
+      context: ./MetaDataCube-Client_2024
+      dockerfile: Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      - photocube-server
+
+  # ================================================================
+  #  Data Loading Pipeline  (docker compose --profile loader up)
+  # ================================================================
+
+  python-client:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/client
+      dockerfile: Dockerfile
+    environment:
+      SV_HOST: go-server
+      SV_PORT: "50051"
+    volumes:
+      - medias:/app/medias
+    depends_on:
+      - go-server
+
+  media-downloader:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server/media_downloader
+      dockerfile: Dockerfile
+    ports:
+      - "50052:50052"
+    environment:
+      MEDIA_DOWNLOADER_HOST: 0.0.0.0
+      MEDIA_DOWNLOADER_PORT: "50052"
+      MAX_CACHE_SIZE: "1000"
+      RESSOURCE_TTL: "5"
+    volumes:
+      - medias:/app/medias
+      - downloaded-medias:/app/downloaded-medias
+    healthcheck:
+      test: ["CMD", "grpc-health-probe", "-addr=:50052"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  exif-extractor:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/exif_extractor/Dockerfile
+    environment:
+      <<: *media-env
+    volumes:
+      - medias:/app/medias
+      - downloaded-medias:/app/downloaded-medias
+    depends_on:
+      media-downloader:
+        condition: service_healthy
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  time-info:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/time_info/Dockerfile
+    environment:
+      <<: *rabbitmq-env
+    depends_on:
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  location-info:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/location_info/Dockerfile
+    environment:
+      <<: *rabbitmq-env
+    depends_on:
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  captioning:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/captioning/Dockerfile
+    environment:
+      <<: *media-env
+    volumes:
+      - model-cache:/root/.cache
+      - medias:/app/medias
+      - downloaded-medias:/app/downloaded-medias
+    depends_on:
+      media-downloader:
+        condition: service_healthy
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  classifier:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/classifier/Dockerfile
+    environment:
+      <<: *media-env
+    volumes:
+      - medias:/app/medias
+      - downloaded-medias:/app/downloaded-medias
+    depends_on:
+      media-downloader:
+        condition: service_healthy
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  face-recognition:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/face_recognition/Dockerfile
+    environment:
+      <<: *media-env
+    volumes:
+      - medias:/app/medias
+      - downloaded-medias:/app/downloaded-medias
+      - known-faces:/app/known_faces
+    depends_on:
+      media-downloader:
+        condition: service_healthy
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  date-hierarchy-builder:
+    profiles: ["loader"]
+    build:
+      context: ./python-loader/go-server
+      dockerfile: plugins/date_hierarchy_builder/Dockerfile
+    environment:
+      <<: *rabbitmq-env
+    depends_on:
+      go-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ================================================================
+  #  Benchmark  (docker compose --profile benchmark up)
+  # ================================================================
+
+  perf-client:
+    profiles: ["benchmark"]
+    build:
+      context: ./DataloaderPerfClient
+      dockerfile: Dockerfile
+    volumes:
+      - ./config/perf-client.appsettings.json:/app/appsettings.json:ro
+      - ./results:/app/Results
+    depends_on:
+      go-server:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  medias:
+  downloaded-medias:
+  model-cache:
+  known-faces:

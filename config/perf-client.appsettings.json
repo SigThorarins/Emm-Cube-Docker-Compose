@@ -1,0 +1,33 @@
+{
+    "GrpcBaseAddress": "http://go-server:50051",
+    "HttpBaseAddress": "http://go-server:8080",
+    "OldHttpBaseAddress": "http://photocube-server:5002",
+    "Ids": {
+        "TagSet": 1,
+        "Node": 1
+    },
+    "Cell": {
+        "xAxis": "",
+        "yAxis": "",
+        "filters": []
+    },
+    "RunMode": "Single",
+    "Iterations": 100,
+    "Warmups": 5,
+    "ResultsDirectory": "Results",
+    "RandomSeed": "Configuration1Seed",
+    "Metrics": [
+        "Summary",
+        "QualityMetricsCsv",
+        "PerCellDetailsCsv"
+    ],
+    "GetBrowsingStateVariants": [
+        "NonDistinctBranchesIncrementalGrouping"
+    ],
+    "QualityMetrics": {
+        "SettlingEpsilon": 0.05,
+        "UsefulRenderCoverageAlpha": 0.80,
+        "UsefulRenderMapeBeta": 0.20,
+        "UsefulUpdateDeltaThreshold": 0.01
+    }
+}

@@ -1,0 +1,5 @@
+# Override: exclude go-server from the stack
+# Usage: docker compose -f docker-compose.yml -f docker-compose.override.no-go-server.yml up --build
+services:
+  go-server:
+    profiles: ["disabled"]

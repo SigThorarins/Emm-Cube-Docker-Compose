@@ -1,0 +1,5 @@
+# Override: exclude angular-frontend from the stack
+# Usage: docker compose -f docker-compose.yml -f docker-compose.override.no-angular-frontend.yml up --build
+services:
+  angular-frontend:
+    profiles: ["disabled"]
