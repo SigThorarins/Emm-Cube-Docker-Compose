@@ -1,3 +1,6 @@
+# Copilot agent customization (personal, not shared)
+.github/
+
 # Project repositories (cloned separately, versioned independently)
 python-loader/
 emm-cube-db/

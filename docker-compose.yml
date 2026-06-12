@@ -79,6 +79,7 @@ services:
       UNGROUPED_QUERY_DISABLE_HASH_JOIN: "1"
       UNGROUPED_QUERY_USE_LATERAL_MEDIA_JOIN: "1"
       UNGROUPED_QUERY_FORCE_JOIN_ORDERS: "0"
+      SELECTIVITY_UNIVERSE_SIZE: "725226"
     depends_on:
       postgres:
         condition: service_healthy

@@ -12,7 +12,7 @@ Docker Compose orchestration for the Emm-Cube research system.
 ### 1. Clone this repository
 
 ```bash
-git clone https://github.com/org/Emm-Cube.git
+git clone https://github.com/siggi-thorarins/Emm-Cube-Docker-Compose.git
 cd Emm-Cube
 ```
 
@@ -108,3 +108,10 @@ Each subfolder is an independent git repository:
 | `DataloaderPerfClient/`      | .NET 9 / C#         | Benchmark client               |
 
 > **Note:** Update the repository URLs in `setup.sh` / `setup.ps1` to point to your actual git hosting before distributing.
+
+## Documentation
+
+| File | Description |
+|------|-------------|
+| [docs/technical-reference.md](docs/technical-reference.md) | Comprehensive technical reference: architecture overview, service definitions, networking, volumes, health checks, environment variables, port map, profiles, and override files. |
+| [docs/devcontainer-development.md](docs/devcontainer-development.md) | Guide for developing a single project locally in a VS Code devcontainer while the rest of the system runs in Docker Compose. |

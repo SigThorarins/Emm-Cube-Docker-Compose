@@ -7,10 +7,10 @@ cd "$SCRIPT_DIR"
 # ── Repository URLs ──
 declare -A REPOS=(
   ["python-loader"]="https://github.com/Ok2610/python-loader.git"
-  ["emm-cube-db"]="https://github.com/SigThorarins/emm-cube-postgres-devcontainer.git"
+  ["emm-cube-db"]="https://github.com/siggi-thorarins/emm-cube-postgres-devcontainer.git"
   ["PhotoCube-Server"]="https://github.com/Ok2610/PhotoCube-Server.git"
   ["MetaDataCube-Client_2024"]="https://github.com/biado/MetaDataCube-Client_2024.git"
-  ["DataloaderPerfClient"]="https://github.com/SigThorarins/MSC-DataloaderPerfomaceClient.git"
+  ["DataloaderPerfClient"]="https://github.com/siggi-thorarins/MSC-DataloaderPerfomaceClient.git"
 )
 
 for dir in "${!REPOS[@]}"; do
